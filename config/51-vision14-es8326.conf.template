@@ -1,6 +1,8 @@
+# SPDX-License-Identifier: BSD-3-Clause
 # Positivo C4128A-14: o codec ES8326 usa a placa sof-essx8336,
 # mas o perfil UCM instalado exige controles do ES8316 e falha no HiFi.
-# Perfil analógico exclusivo: uma saída fixa pelos alto-falantes internos.
+# Perfil ACP analógico com alternância automática entre alto-falantes internos
+# e fone de ouvido P2 (em conjunto com quirk=0x40 em snd_soc_sof_es8336).
 monitor.alsa.rules = [
   {
     matches = [

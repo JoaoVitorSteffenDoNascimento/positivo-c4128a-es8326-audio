@@ -73,17 +73,27 @@ int main(void)
 {
     char error[256]; AudioPlan plan; Fake fake = fixture(), original = fake;
     AudioBackend b = backend(&fake);
+    /* Scenario 1: Headphone Jack = [1, 1] -> Headphone Switch = 1, Speaker Switch = 0 */
     assert(audio_prepare(&b, &plan, error, sizeof(error)) == 0); assert(plan.count == 7);
     assert(fake.writes == 0 && fake.saves == 0);
     assert(audio_execute(&b, &plan, error, sizeof(error)) == 0);
-    assert(fake.controls[0].values[0] == 0 && fake.controls[1].values[0] == 1);
+    assert(fake.controls[0].values[0] == 1 && fake.controls[0].values[1] == 1);
+    assert(fake.controls[1].values[0] == 0 && fake.controls[1].values[1] == 0);
     for (size_t i = 2; i < 7; i++) assert(fake.controls[i].values[0] == 191 && fake.controls[i].values[1] == 191);
     assert(!memcmp(&fake.controls[7], &original.controls[7], 2 * sizeof(AudioControl)));
     int writes = fake.writes; fake.saves = 0;
     assert(audio_prepare(&b, &plan, error, sizeof(error)) == 0);
     /* Reset the save-before-write counter assertion for a second transaction. */
-    fake.writes = 0; assert(audio_execute(&b, &plan, error, sizeof(error)) == 0); assert(fake.writes == 0); assert(writes == 7);
-    puts("C mixer: stereo routing, untouched sensors and idempotency passed");
+    fake.writes = 0; assert(audio_execute(&b, &plan, error, sizeof(error)) == 0); assert(fake.writes == 0); assert(writes == 5);
+    /* Scenario 2: Headphone Jack = [0, 0] -> Speaker Switch = 1, Headphone Switch = 0 */
+    fake = fixture(); fake.controls[7].values[0] = fake.controls[7].values[1] = 0; original = fake; b = backend(&fake);
+    assert(audio_prepare(&b, &plan, error, sizeof(error)) == 0); assert(plan.count == 7);
+    assert(audio_execute(&b, &plan, error, sizeof(error)) == 0);
+    assert(fake.controls[0].values[0] == 0 && fake.controls[0].values[1] == 0);
+    assert(fake.controls[1].values[0] == 1 && fake.controls[1].values[1] == 1);
+    for (size_t i = 2; i < 7; i++) assert(fake.controls[i].values[0] == 191 && fake.controls[i].values[1] == 191);
+    assert(!memcmp(&fake.controls[7], &original.controls[7], 2 * sizeof(AudioControl)));
+    puts("C mixer: speaker/headphone routing, untouched sensors and idempotency passed");
     for (int scenario = 0; scenario < 6; scenario++) {
         fake = fixture(); b = backend(&fake);
         if (scenario == 0) fake.fail_db = true;

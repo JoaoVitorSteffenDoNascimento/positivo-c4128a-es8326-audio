@@ -30,20 +30,22 @@ class CParityTests(unittest.TestCase):
     def test_python_plan_matches_c_fixture_stereo_and_optional_controls(self):
         binary=self.require_binary('test_mixer')
         subprocess.run([str(binary)],capture_output=True,check=True)
-        for optional in (True,False):
-            state=controls()
-            for control in state:
-                control['values']*=2
-            if not optional:
-                state=[c for c in state if c['name']!='HPL Playback Volume']
-            expected=copy.deepcopy(state)
-            for c in expected:
-                if c['name']=='Headphone Switch':c['values']=[0,0]
-                if c['name']=='Speaker Switch':c['values']=[1,1]
-                if c['name'] in audio_interno.DIGITAL_VOLUMES:c['values']=[191,191]
-            with tempfile.TemporaryDirectory() as t,patch.object(corrigir_audio,'ROOT',Path(t)),patch.object(audio_interno,'validate_hardware'),patch.object(audio_interno,'Alsa',return_value=DigitalAlsa(state)):
-                audio_interno.initialize()
-            self.assertEqual(state,expected)
+        for jack in (0, 1):
+            for optional in (True,False):
+                state=controls()
+                for control in state:
+                    if control['name']=='Headphone Jack':control['values']=[jack, jack]
+                    else:control['values']*=2
+                if not optional:
+                    state=[c for c in state if c['name']!='HPL Playback Volume']
+                expected=copy.deepcopy(state)
+                for c in expected:
+                    if c['name']=='Headphone Switch':c['values']=[1,1] if jack else [0,0]
+                    if c['name']=='Speaker Switch':c['values']=[0,0] if jack else [1,1]
+                    if c['name'] in audio_interno.DIGITAL_VOLUMES:c['values']=[191,191]
+                with tempfile.TemporaryDirectory() as t,patch.object(corrigir_audio,'ROOT',Path(t)),patch.object(audio_interno,'validate_hardware'),patch.object(audio_interno,'Alsa',return_value=DigitalAlsa(state)):
+                    audio_interno.initialize()
+                self.assertEqual(state,expected)
 
     def test_c_cli_requires_explicit_action_and_does_not_enable_hardware_by_default(self):
         binary=self.require_binary('audio_interno')

@@ -1,5 +1,8 @@
-; Rota fixa de alto-falantes. Não depende do estado de Headphone Jack.
-; Os volumes digitais são inicializados pelo hook do WirePlumber.
+; SPDX-License-Identifier: BSD-3-Clause
+; Rota de alto-falantes internos do Positivo C4128A-14 (ES8326).
+; Com quirk=0x40 (SOF_ES8336_JD_INVERTED) no kernel, "Headphone Jack" tem polaridade normal:
+;   unplugged (0) = fone DESCONECTADO -> alto-falantes disponíveis
+;   plugged (1)   = fone CONECTADO    -> alto-falantes indisponíveis
 [General]
 description = Alto-falantes do PC
 description-key = analog-output-speaker
@@ -8,11 +11,15 @@ priority = 200
 [Properties]
 device.icon_name = audio-speakers
 
-[Element Headphone]
-switch = off
-volume = ignore
+[Jack Headphone]
+state.plugged = no
+state.unplugged = yes
 
 [Element Speaker]
 required = switch
 switch = on
+volume = ignore
+
+[Element Headphone]
+switch = off
 volume = ignore

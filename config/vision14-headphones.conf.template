@@ -1,0 +1,26 @@
+; SPDX-License-Identifier: BSD-3-Clause
+; Rota de fone de ouvido (P2) do Positivo C4128A-14 (ES8326).
+; Com quirk=0x40 (SOF_ES8336_JD_INVERTED) no kernel, "Headphone Jack" tem polaridade normal:
+;   unplugged (0) = fone DESCONECTADO -> fone indisponível
+;   plugged (1)   = fone CONECTADO    -> fone disponível (muta alto-falantes)
+[General]
+description = Fone de ouvido
+description-key = analog-output-headphones
+priority = 300
+
+[Properties]
+device.icon_name = audio-headphones
+
+[Jack Headphone]
+required = any
+state.plugged = yes
+state.unplugged = no
+
+[Element Headphone]
+required = switch
+switch = on
+volume = ignore
+
+[Element Speaker]
+switch = off
+volume = ignore

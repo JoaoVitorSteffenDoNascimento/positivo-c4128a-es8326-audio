@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: BSD-3-Clause
+[Unit]
+Description=Reabre PCM0 do ES8326 ao alternar fone/alto-falantes
+After=pipewire.service pipewire-pulse.service wireplumber.service
+Wants=wireplumber.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 @HOME@/.local/bin/vision14_jack_reopen.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

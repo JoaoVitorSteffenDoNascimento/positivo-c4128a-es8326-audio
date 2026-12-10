@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Ativa e verifica a rota permanente dos alto-falantes do ES8326."""
+"""Ativa e verifica o roteamento de alto-falantes e fone de ouvido do ES8326."""
 import argparse
 import datetime as dt
 import hashlib
@@ -16,8 +16,16 @@ import corrigir_audio as audio
 
 PROFILE = "vision14-interno"
 PORT = "vision14-speaker"
+HEADPHONE_PORT = "vision14-headphones"
+VALID_PORTS = {PORT, HEADPHONE_PORT}
 DIGITAL_VOLUMES = ("DAC Playback Volume", "HPL Playback Volume", "HPR Playback Volume",
                    "SPKL Playback Volume", "SPKR Playback Volume")
+
+
+def headphones_connected(by_name):
+    """Retorna True se Headphone Jack indicar fone conectado (quirk=0x40)."""
+    jack = by_name.get("Headphone Jack")
+    return bool(jack and jack.get("values") and any(value != 0 for value in jack["values"]))
 
 
 def validate_hardware():
@@ -33,7 +41,9 @@ def initialize():
         controls = alsa.controls()
         by_name = {item["name"]: item for item in controls}
         plan = []
-        for name, value in (("Headphone Switch", 0), ("Speaker Switch", 1)):
+        plugged = headphones_connected(by_name)
+        route = (("Headphone Switch", 1), ("Speaker Switch", 0)) if plugged else (("Speaker Switch", 1), ("Headphone Switch", 0))
+        for name, value in route:
             control = by_name.get(name)
             if not control or control.get("type") != 1 or not control.get("writable"):
                 raise RuntimeError("Controle de rota indisponível: " + name)
@@ -70,7 +80,8 @@ def initialize():
                 except Exception as error:
                     print("Falha ao restaurar", control["name"], ":", error, file=sys.stderr)
             raise
-    print("Mixer: alto-falantes ligados; volumes digitais ajustados pelo nível em dB do driver.")
+    output_label = "fone de ouvido" if plugged else "alto-falantes"
+    print(f"Mixer: {output_label} ligados; volumes digitais ajustados pelo nível em dB do driver.")
 
 
 def apply():
@@ -122,9 +133,13 @@ def activate(directory):
     ports = sink.get("ports", [])
     if isinstance(ports, dict):
         ports = [{"name": name, **details} for name, details in ports.items()]
-    if len(ports) != 1 or ports[0].get("name") != PORT:
-        raise RuntimeError("A rota de alto-falantes não foi carregada como porta única.")
-    audio.run(["pactl", "set-sink-port", sink["name"], PORT])
+    port_names = {port.get("name") for port in ports}
+    if PORT not in port_names or not port_names.issubset(VALID_PORTS):
+        raise RuntimeError("As rotas esperadas de alto-falantes/fone não foram carregadas.")
+    with Alsa(audio.ALSA_CARD) as alsa:
+        by_name = {item["name"]: item for item in alsa.controls()}
+        target_port = HEADPHONE_PORT if (HEADPHONE_PORT in port_names and headphones_connected(by_name)) else PORT
+    audio.run(["pactl", "set-sink-port", sink["name"], target_port])
     audio.run(["pactl", "set-sink-volume", sink["name"], "40%"])
     audio.run(["pactl", "set-sink-mute", sink["name"], "0"])
     audio.run(["pactl", "set-default-sink", sink["name"]])
@@ -134,9 +149,10 @@ def activate(directory):
     after = audio.snapshot()
     audio.save(directory / "depois.json", after)
     active = audio.find_sink(audio.find_card(after.get("cards", [])), after.get("sinks", []))
-    if active.get("active_port") != PORT or active.get("mute") or after.get("default_sink") != sink["name"]:
-        raise RuntimeError("O gerenciador não manteve os alto-falantes como saída padrão sem mute.")
-    print("Saída ativa: Alto-falantes do PC. A configuração será carregada nas próximas sessões.")
+    if active.get("active_port") != target_port or active.get("mute") or after.get("default_sink") != sink["name"]:
+        raise RuntimeError("O gerenciador não manteve a saída configurada sem mute.")
+    label = "Fone de ouvido" if target_port == HEADPHONE_PORT else "Alto-falantes do PC"
+    print(f"Saída ativa: {label}. A configuração será carregada nas próximas sessões.")
     audio.playback_test(sink)
     audio.save(directory / "apos-teste.json", audio.snapshot())
     print("Reprodução enviada à placa. Confirme se o som foi audível. Diagnóstico:", directory)

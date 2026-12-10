@@ -27,6 +27,11 @@ int main(int argc, char **argv)
     json_object *card = find_card(cards); assert(card);
     json_object *sinks = json_tokener_parse("[{\"name\":\"alsa_output.test.vision14-speakers\",\"card\":\"0\",\"ports\":{\"" PORT "\":{}}}]");
     assert(find_speaker(sinks, card, true)); assert(exclusive_port(json_object_array_get_idx(sinks,0)));
+    json_object *dual_sink = json_tokener_parse("{\"name\":\"alsa_output.test.vision14-speakers\",\"ports\":[{\"name\":\"" PORT "\"},{\"name\":\"" HEADPHONE_PORT "\"}]}");
+    assert(exclusive_port(dual_sink));
+    json_object *bad_sink = json_tokener_parse("{\"name\":\"alsa_output.test.vision14-speakers\",\"ports\":[{\"name\":\"" PORT "\"},{\"name\":\"analog-output-lineout\"}]}");
+    assert(!exclusive_port(bad_sink));
+    json_object_put(dual_sink); json_object_put(bad_sink);
     json_object_array_add(sinks, json_tokener_parse("{\"name\":\"alsa_output.test.hdmi-stereo\",\"card\":0}"));
     assert(!find_speaker(sinks, card, true)); assert(find_speaker(sinks,card,false));
     json_object_put(cards); json_object_put(sinks);

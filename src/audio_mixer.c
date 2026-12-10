@@ -27,8 +27,18 @@ static int append(AudioPlan *plan, const AudioControl *control, long value,
 
 int audio_prepare(AudioBackend *backend, AudioPlan *plan, char *error, size_t size)
 {
-    static const char *switches[] = {"Headphone Switch", "Speaker Switch"};
-    static const long states[] = {0, 1};
+    bool headphones = false;
+    AudioControl jack;
+    if (backend->read(backend->context, "Headphone Jack", &jack) == 0 &&
+        jack.type == 1 && jack.count > 0) {
+        for (unsigned int i = 0; i < jack.count; i++) {
+            if (jack.values[i] != 0) { headphones = true; break; }
+        }
+    }
+    const char *switches[2];
+    switches[0] = headphones ? "Headphone Switch" : "Speaker Switch";
+    switches[1] = headphones ? "Speaker Switch" : "Headphone Switch";
+    static const long states[] = {1, 0};
     static const char *volumes[] = {"DAC Playback Volume", "HPL Playback Volume",
         "HPR Playback Volume", "SPKL Playback Volume", "SPKR Playback Volume"};
     memset(plan, 0, sizeof(*plan));

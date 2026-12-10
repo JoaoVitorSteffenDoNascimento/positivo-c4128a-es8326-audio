@@ -26,8 +26,28 @@ class DigitalAlsa(FakeAlsa):
 
 
 class InternalAudioTests(unittest.TestCase):
-    def test_mixer_preserves_sensor_and_analog_amplifier(self):
+    def test_mixer_selects_speakers_when_jack_unplugged(self):
         state = controls()
+        for control in state:
+            if control["name"] == "Headphone Jack":
+                control["values"] = [0]
+        alsa = DigitalAlsa(state)
+        with tempfile.TemporaryDirectory() as folder, patch.object(audio, "ROOT", Path(folder)), \
+                patch.object(interno, "validate_hardware"), patch.object(interno, "Alsa", return_value=alsa):
+            interno.initialize()
+            by_name = {c["name"]: c for c in state}
+            self.assertEqual(by_name["Headphone Jack"]["values"], [0])
+            self.assertEqual(by_name["HPL Volume"]["values"], [3])
+            self.assertEqual(by_name["Speaker Switch"]["values"], [1])
+            self.assertEqual(by_name["Headphone Switch"]["values"], [0])
+            self.assertTrue(all(by_name[name]["values"] == [191] for name in interno.DIGITAL_VOLUMES))
+            self.assertEqual(len(list(Path(folder).glob("mixer-*.json"))), 1)
+
+    def test_mixer_selects_headphones_and_mutes_speakers_when_jack_plugged(self):
+        state = controls()
+        for control in state:
+            if control["name"] == "Headphone Jack":
+                control["values"] = [1]
         alsa = DigitalAlsa(state)
         with tempfile.TemporaryDirectory() as folder, patch.object(audio, "ROOT", Path(folder)), \
                 patch.object(interno, "validate_hardware"), patch.object(interno, "Alsa", return_value=alsa):
@@ -35,8 +55,8 @@ class InternalAudioTests(unittest.TestCase):
             by_name = {c["name"]: c for c in state}
             self.assertEqual(by_name["Headphone Jack"]["values"], [1])
             self.assertEqual(by_name["HPL Volume"]["values"], [3])
-            self.assertEqual(by_name["Speaker Switch"]["values"], [1])
-            self.assertEqual(by_name["Headphone Switch"]["values"], [0])
+            self.assertEqual(by_name["Speaker Switch"]["values"], [0])
+            self.assertEqual(by_name["Headphone Switch"]["values"], [1])
             self.assertTrue(all(by_name[name]["values"] == [191] for name in interno.DIGITAL_VOLUMES))
             self.assertEqual(len(list(Path(folder).glob("mixer-*.json"))), 1)
 

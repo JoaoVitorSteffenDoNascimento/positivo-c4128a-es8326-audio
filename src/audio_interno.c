@@ -21,6 +21,7 @@
 #define CARD "alsa_card.pci-0000_00_0e.0-platform-sof-essx8336"
 #define PROFILE "vision14-interno"
 #define PORT "vision14-speaker"
+#define HEADPHONE_PORT "vision14-headphones"
 static char state_dir[PATH_MAX];
 
 static double monotonic(void)
@@ -247,7 +248,13 @@ static int initialize(bool dry_run)
     context.before = alsa_snapshot(context.ctl);
     if (!context.before) { result = -EIO; goto done; }
     result = audio_execute(&backend, &plan, error, sizeof(error));
-    if (!result) puts("Mixer: alto-falantes ligados; volumes digitais ajustados pelo nível em dB do driver.");
+    if (!result) {
+        bool headphones = plan.count > 0 && !strcmp(plan.changes[0].before.name, "Headphone Switch") &&
+            plan.changes[0].desired[0] == 1;
+        puts(headphones
+             ? "Mixer: fone de ouvido ligado; volumes digitais ajustados pelo nível em dB do driver."
+             : "Mixer: alto-falantes ligados; volumes digitais ajustados pelo nível em dB do driver.");
+    }
 done:
     if (result < 0 && *error) fprintf(stderr, "%s\n", error);
     if (context.before) json_object_put(context.before);
@@ -290,15 +297,44 @@ static json_object *find_speaker(json_object *sinks, json_object *card, bool exc
     }
     return exclusive && on_card != 1 ? NULL : found;
 }
+static bool valid_port_name(const char *name)
+{
+    return name && (!strcmp(name, PORT) || !strcmp(name, HEADPHONE_PORT));
+}
+static bool has_port(json_object *sink, const char *target)
+{
+    json_object *ports = get(sink, "ports");
+    if (!ports) return false;
+    if (json_object_is_type(ports, json_type_array)) {
+        for (size_t i = 0; i < json_object_array_length(ports); i++) {
+            if (!strcmp(string(json_object_array_get_idx(ports, i), "name"), target)) return true;
+        }
+        return false;
+    }
+    if (json_object_is_type(ports, json_type_object)) return get(ports, target) != NULL;
+    return false;
+}
 static bool exclusive_port(json_object *sink)
 {
     json_object *ports = get(sink, "ports");
     if (!ports) return false;
-    if (json_object_is_type(ports, json_type_array))
-        return json_object_array_length(ports) == 1 &&
-            !strcmp(string(json_object_array_get_idx(ports, 0), "name"), PORT);
-    if (json_object_is_type(ports, json_type_object))
-        return json_object_object_length(ports) == 1 && get(ports, PORT) != NULL;
+    if (json_object_is_type(ports, json_type_array)) {
+        size_t len = json_object_array_length(ports);
+        if (len < 1 || len > 2) return false;
+        bool seen_speaker = false, seen_hp = false;
+        for (size_t i = 0; i < len; i++) {
+            const char *name = string(json_object_array_get_idx(ports, i), "name");
+            if (!valid_port_name(name)) return false;
+            if (!strcmp(name, PORT)) { if (seen_speaker) return false; seen_speaker = true; }
+            else { if (seen_hp) return false; seen_hp = true; }
+        }
+        return seen_speaker;
+    }
+    if (json_object_is_type(ports, json_type_object)) {
+        size_t len = json_object_object_length(ports);
+        if (len < 1 || len > 2 || !get(ports, PORT)) return false;
+        return len == 1 || get(ports, HEADPHONE_PORT) != NULL;
+    }
     return false;
 }
 static int write_le16(FILE *file, uint16_t value)
@@ -374,7 +410,21 @@ static int activate(const char *directory)
     }
     if (!sink || !exclusive_port(sink)) goto done;
     const char *name = string(sink, "name");
-    const char *port[] = {"pactl", "set-sink-port", name, PORT, NULL};
+    const char *target_port = PORT;
+    if (has_port(sink, HEADPHONE_PORT)) {
+        snd_ctl_t *ctl = NULL;
+        if (snd_ctl_open(&ctl, "hw:sofessx8336", 0) >= 0) {
+            AudioControl jack;
+            AlsaContext ctx = {.ctl = ctl};
+            if (alsa_read(&ctx, "Headphone Jack", &jack) == 0 && jack.type == 1) {
+                for (unsigned int i = 0; i < jack.count; i++) {
+                    if (jack.values[i] != 0) { target_port = HEADPHONE_PORT; break; }
+                }
+            }
+            snd_ctl_close(ctl);
+        }
+    }
+    const char *port[] = {"pactl", "set-sink-port", name, target_port, NULL};
     const char *volume[] = {"pactl", "set-sink-volume", name, "40%", NULL};
     const char *mute[] = {"pactl", "set-sink-mute", name, "0", NULL};
     const char *defaults[] = {"pactl", "set-default-sink", name, NULL};
@@ -391,12 +441,12 @@ static int activate(const char *directory)
     char path[PATH_MAX];
     json_object *active = find_speaker(get(after, "sinks"), find_card(get(after, "cards")), false);
     if (path_join(path, directory, "depois.json") < 0 || save_json(path, after) < 0 ||
-        !active || strcmp(string(active, "active_port"), PORT) ||
+        !active || strcmp(string(active, "active_port"), target_port) ||
         json_object_get_boolean(get(active, "mute")) || strcmp(string(after, "default_sink"), name)) {
         json_object_put(after); goto done;
     }
     json_object_put(after);
-    puts("Saída ativa: Alto-falantes do PC.");
+    puts(strcmp(target_port, HEADPHONE_PORT) ? "Saída ativa: Alto-falantes do PC." : "Saída ativa: Fone de ouvido.");
     result = playback_test(sink);
     if (!result) result = save_snapshot(directory, "apos-teste.json");
     if (!result) printf("Reprodução enviada à placa. Confirme se o som foi audível. Diagnóstico: %s\n", directory);

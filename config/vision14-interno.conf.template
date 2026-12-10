@@ -1,5 +1,6 @@
-; Perfil exclusivo do Positivo C4128A-14 com codec ES8326.
-; Somente o PCM analógico 0: sem perfis de fone ou HDMI.
+; SPDX-License-Identifier: BSD-3-Clause
+; Perfil do Positivo C4128A-14 com codec ES8326.
+; Suporta alto-falantes internos e fone de ouvido (P2) no PCM analógico 0.
 [General]
 auto-profiles = no
 
@@ -8,7 +9,7 @@ description = Alto-falantes do PC
 device-strings = hw:%f,0
 channel-map = front-left,front-right
 direction = output
-paths-output = @HOME@/.config/alsa-card-profile/vision14-speaker
+paths-output = @HOME@/.config/alsa-card-profile/vision14-speaker @HOME@/.config/alsa-card-profile/vision14-headphones
 priority = 200
 
 [Mapping vision14-microphone]
